@@ -48,6 +48,18 @@ enum Utgiftskategori: String, CaseIterable, Identifiable, Codable {
     }
 }
 
+/// Noe som kan ha flere vedlegg (bilder og PDF-er): bilag og inntekter.
+protocol HarVedlegg: PersistentModel {
+    var vedlegg: [Vedlegg]? { get set }
+}
+
+extension HarVedlegg {
+    /// Vedleggene i den rekkefølgen de ble lagt til.
+    var sorterteVedlegg: [Vedlegg] {
+        (vedlegg ?? []).sorted { ($0.opprettet, $0.nr) < ($1.opprettet, $1.nr) }
+    }
+}
+
 /// En kvittering eller regning.
 @Model
 final class Bilag {
@@ -76,11 +88,6 @@ final class Bilag {
 
     /// Bilder av kvitteringen (flere sider, vedlegg, betalingsbekreftelse osv.).
     @Relationship(deleteRule: .cascade, inverse: \Vedlegg.bilag) var vedlegg: [Vedlegg]? = []
-
-    /// Bildene i den rekkefølgen de ble lagt til.
-    var sorterteVedlegg: [Vedlegg] {
-        (vedlegg ?? []).sorted { ($0.opprettet, $0.nr) < ($1.opprettet, $1.nr) }
-    }
 
     var kategori: Utgiftskategori {
         get { Utgiftskategori(rawValue: kategoriRaw) ?? .annet }
@@ -115,7 +122,7 @@ final class Bilag {
     }
 }
 
-/// Et bilde eller en PDF knyttet til et bilag.
+/// Et bilde eller en PDF knyttet til et bilag eller en inntekt.
 @Model
 final class Vedlegg {
     var uuid: UUID = UUID()
@@ -126,6 +133,7 @@ final class Vedlegg {
     /// «jpg» for bilder og skann, «pdf» for kvitteringer som kom som PDF.
     var filtype: String = "jpg"
     var bilag: Bilag?
+    var inntekt: Inntekt?
 
     init(data: Data, nr: Int = 0, filtype: String = "jpg") {
         self.data = data
@@ -144,10 +152,39 @@ final class Inntekt {
     var belop: Double = 0
     var kilde: String = "App Store"
     var notat: String = ""
-    /// Dokumentasjon: et bilde, eller en PDF (f.eks. en faktura eller utbetalingsrapport).
+    /// Måneden salget gjelder (første dag i måneden), f.eks. oktober for en Apple-utbetaling i desember.
+    /// Bare til informasjon: inntekten regnes alltid med i året den kom på konto (`dato`).
+    var salgsperiode: Date? = nil
+    /// Dokumentasjonen fra første versjon (ett bilde eller én PDF). Flyttes til `vedlegg`
+    /// når appen starter, se `Lagring.flyttGamleBilder`. Ikke bruk dette feltet ellers.
     @Attribute(.externalStorage) var bilde: Data? = nil
     /// «jpg» eller «pdf».
     var bildeFiltype: String = "jpg"
+
+    /// Dokumentasjon: utbetalingsrapport, skjermbilde fra nettbanken, faktura osv.
+    @Relationship(deleteRule: .cascade, inverse: \Vedlegg.inntekt) var vedlegg: [Vedlegg]? = []
+
+    /// F.eks. «oktober 2026», eller nil hvis salgsperioden ikke er valgt.
+    var salgsperiodeTekst: String? {
+        salgsperiode.map(Inntekt.periodeTekst)
+    }
+
+    /// Notatet, med salgsperioden foran når den er valgt. Brukes i CSV og årsrapport.
+    var notatMedPeriode: String {
+        guard let periode = salgsperiodeTekst else { return notat }
+        return notat.isEmpty ? "Salg \(periode)" : "Salg \(periode). \(notat)"
+    }
+
+    static func periodeTekst(_ dato: Date) -> String {
+        var format = Date.FormatStyle.dateTime.month(.wide).year()
+        format.timeZone = Frister.kalender.timeZone
+        return dato.formatted(format)
+    }
+
+    /// Første dag i måneden, så samme måned alltid lagres likt.
+    static func maanedStart(_ dato: Date) -> Date {
+        Frister.kalender.dateInterval(of: .month, for: dato)?.start ?? dato
+    }
 
     init(dato: Date = .now, belop: Double = 0, kilde: String = "App Store") {
         self.dato = dato
@@ -214,6 +251,9 @@ final class Kjoretur {
         self.km = km
     }
 }
+
+extension Bilag: HarVedlegg {}
+extension Inntekt: HarVedlegg {}
 
 extension Date {
     var aar: Int { Frister.kalender.component(.year, from: self) }

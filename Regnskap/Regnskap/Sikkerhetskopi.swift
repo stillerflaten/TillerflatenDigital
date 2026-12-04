@@ -53,6 +53,9 @@ struct Sikkerhetskopi: Codable {
         var notat: String
         var bilde: Data?
         var bildeFiltype: String? = nil
+        // Kom med i en senere versjon, derfor valgfrie.
+        var vedlegg: [VedleggKopi]? = nil
+        var salgsperiode: Date? = nil
     }
 
     struct DriftsmiddelKopi: Codable {
@@ -249,7 +252,9 @@ struct Sikkerhetskopi: Codable {
         }
         kopi.inntekter = try context.fetch(FetchDescriptor<Inntekt>()).map {
             InntektKopi(uuid: $0.uuid, dato: $0.dato, belop: $0.belop, kilde: $0.kilde, notat: $0.notat, bilde: $0.bilde,
-                        bildeFiltype: $0.bildeFiltype)
+                        bildeFiltype: $0.bildeFiltype,
+                        vedlegg: $0.sorterteVedlegg.map { v in VedleggKopi(uuid: v.uuid, opprettet: v.opprettet, nr: v.nr, data: v.data, filtype: v.filtype) },
+                        salgsperiode: $0.salgsperiode)
         }
         kopi.driftsmidler = try context.fetch(FetchDescriptor<Driftsmiddel>()).map {
             DriftsmiddelKopi(uuid: $0.uuid, navn: $0.navn, kjopsdato: $0.kjopsdato, kostpris: $0.kostpris,
@@ -386,7 +391,18 @@ struct Sikkerhetskopi: Codable {
             i.notat = k.notat
             i.bilde = k.bilde
             i.bildeFiltype = k.bildeFiltype ?? "jpg"
+            i.salgsperiode = k.salgsperiode
             context.insert(i)
+            var nye: [Vedlegg] = []
+            for vk in k.vedlegg ?? [] {
+                guard let data = vk.data else { continue }
+                let v = Vedlegg(data: data, nr: vk.nr, filtype: vk.filtype ?? "jpg")
+                v.uuid = vk.uuid
+                v.opprettet = vk.opprettet
+                context.insert(v)
+                nye.append(v)
+            }
+            i.vedlegg = nye
             resultat.lagtTil += 1
         }
 

@@ -247,8 +247,12 @@ struct ArkivMappe: FileDocument {
             }
         }
         for i in inntekter where i.dato.aar == aar {
+            let navn = Arkiv.filnavn(dato: i.dato, tittel: "Inntekt " + i.kilde)
             if let data = i.bilde {
-                leggTil(Arkiv.filnavn(dato: i.dato, tittel: "Inntekt " + i.kilde), data, filtype: i.bildeFiltype)
+                leggTil(navn, data, filtype: i.bildeFiltype)
+            }
+            for v in i.sorterteVedlegg {
+                if let data = v.data { leggTil(navn, data, filtype: v.filtype) }
             }
         }
         self.filer = filer
@@ -332,9 +336,15 @@ struct InntektRad: View {
         HStack {
             VStack(alignment: .leading) {
                 Text(inntekt.kilde)
-                Text(inntekt.dato.formatted(date: .abbreviated, time: .omitted))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Group {
+                    if let periode = inntekt.salgsperiodeTekst {
+                        Text("\(inntekt.dato.formatted(date: .abbreviated, time: .omitted)) · salg \(periode)")
+                    } else {
+                        Text(inntekt.dato.formatted(date: .abbreviated, time: .omitted))
+                    }
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
             }
             Spacer()
             Text(inntekt.belop.kr)
