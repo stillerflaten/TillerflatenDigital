@@ -13,7 +13,7 @@ enum Eksport {
 
         var linjer = ["Type;Dato;Beskrivelse;Kategori;Beløp;Mva;Næringsandel %;Fradrag;Notat"]
         for i in inntekter.filter({ $0.dato.aar == aar }).sorted(by: { $0.dato < $1.dato }) {
-            linjer.append(["Inntekt", i.dato.formatted(datoFormat), felt(i.kilde), "", tall(i.belop), "", "", "", felt(i.notat)]
+            linjer.append(["Inntekt", i.dato.formatted(datoFormat), felt(i.kilde), "", tall(i.belop), "", "", "", felt(i.notatMedPeriode)]
                 .joined(separator: ";"))
         }
         for b in bilag.filter({ $0.dato.aar == aar }).sorted(by: { $0.dato < $1.dato }) {

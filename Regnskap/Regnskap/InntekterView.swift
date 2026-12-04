@@ -122,6 +122,17 @@ struct InntektSkjemaView: View {
 
     private let kilder = ["App Store", "Google Play", "Nettside-oppdrag", "Annet"]
 
+    /// Måneden pengene kom og de 17 månedene før, nyeste først. En lagret måned utenfor listen tas med.
+    private var periodevalg: [Date] {
+        let start = Inntekt.maanedStart(inntekt.dato)
+        var maaneder = (0..<18).compactMap { Frister.kalender.date(byAdding: .month, value: -$0, to: start) }
+        if let valgt = inntekt.salgsperiode, !maaneder.contains(valgt) {
+            maaneder.append(valgt)
+            maaneder.sort(by: >)
+        }
+        return maaneder
+    }
+
     init(inntekt: Inntekt?) {
         _inntekt = State(initialValue: inntekt ?? Inntekt())
         erNy = inntekt == nil
@@ -149,9 +160,33 @@ struct InntektSkjemaView: View {
                 }
             }
 
-            Section("Dokumentasjon") {
-                BildeVelger(bildeData: $inntekt.bilde, filtype: $inntekt.bildeFiltype)
+            if inntekt.erFraAppbutikk {
+                Section {
+                    Picker("Salg for", selection: $inntekt.salgsperiode) {
+                        Text("Ikke valgt").tag(Date?.none)
+                        ForEach(periodevalg, id: \.self) { maaned in
+                            Text(Inntekt.periodeTekst(maaned)).tag(Optional(maaned))
+                        }
+                    }
+                } footer: {
+                    Text("Valgfritt. Måneden salget gjelder, slik den står ved utbetalingen i \(inntekt.kilde == "Google Play" ? "Google Play Console" : "App Store Connect"). Apple betaler ut omtrent en til to måneder etter salget. Inntekten regnes likevel med i året pengene kom på konto.")
+                }
+            }
+
+            Section {
+                VedleggVelger(eier: inntekt, skannTekst: "Skann dokument")
                 TextField("Notat (f.eks. «Payment for August»)", text: $inntekt.notat, axis: .vertical)
+            } header: {
+                Text("Dokumentasjon")
+            } footer: {
+                switch inntekt.kilde {
+                case "App Store":
+                    Text("Legg ved utbetalingen fra App Store Connect (Payments and Financial Reports), som PDF eller skjermbilde, og gjerne et skjermbilde av innbetalingen i nettbanken. Du kan legge ved så mange filer du vil.")
+                case "Google Play":
+                    Text("Legg ved utbetalingen fra Google Play Console (Inntekter › Utbetalinger), som PDF eller skjermbilde, og gjerne et skjermbilde av innbetalingen i nettbanken. Du kan legge ved så mange filer du vil.")
+                default:
+                    Text("Legg ved faktura, kvittering eller skjermbilde av innbetalingen. Du kan legge ved så mange filer du vil.")
+                }
             }
 
             if inntekt.belop > 0 {
@@ -164,6 +199,9 @@ struct InntektSkjemaView: View {
             }
         }
         .tastaturFerdigKnapp()
+        .onChange(of: inntekt.kilde) { _, _ in
+            if !inntekt.erFraAppbutikk { inntekt.salgsperiode = nil }
+        }
         .temaBakgrunn()
         .navigationTitle(erNy ? "Ny inntekt" : "Inntekt")
         .navigationBarTitleDisplayMode(.inline)
@@ -175,6 +213,7 @@ struct InntektSkjemaView: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Lagre") {
                         context.insert(inntekt)
+                        for v in inntekt.vedlegg ?? [] { context.insert(v) }
                         dismiss()
                     }
                     .disabled(inntekt.belop <= 0)

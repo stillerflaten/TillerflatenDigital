@@ -94,7 +94,7 @@ enum Aarsrapport {
             else {
                 s.tabell([.init("Dato", 62), .init("Kilde", 90), .init("Notat", 0), .init("Beløp", 90, hoyre: true)], topp: true)
                 for i in inntekter {
-                    s.tabell([.init(dato(i.dato), 62), .init(i.kilde, 90), .init(i.notat, 0), .init(kr(i.belop), 90, hoyre: true)])
+                    s.tabell([.init(dato(i.dato), 62), .init(i.kilde, 90), .init(i.notatMedPeriode, 0), .init(kr(i.belop), 90, hoyre: true)])
                 }
             }
 

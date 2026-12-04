@@ -40,9 +40,11 @@ extension Vedlegg {
     }
 }
 
-/// Flere vedlegg på ett bilag: skann flere sider, velg bilder eller PDF-er, se og slett dem.
-struct VedleggVelger: View {
-    let bilag: Bilag
+/// Flere vedlegg på et bilag eller en inntekt: skann flere sider, velg bilder eller PDF-er, se og slett dem.
+struct VedleggVelger<Eier: HarVedlegg>: View {
+    let eier: Eier
+    /// Teksten på skanneknappen.
+    var skannTekst = "Skann kvittering (én eller flere sider)"
 
     @State private var valgteFoto: [PhotosPickerItem] = []
     @State private var visSkanner = false
@@ -52,7 +54,7 @@ struct VedleggVelger: View {
     @State private var feil: String?
     @State private var laster = false
 
-    private var vedlegg: [Vedlegg] { bilag.sorterteVedlegg }
+    private var vedlegg: [Vedlegg] { eier.sorterteVedlegg }
     /// Bildene som kan vises i fullskjerm, i samme rekkefølge som i StortBildeView.
     private var bilder: [(uuid: UUID, bilde: UIImage)] {
         vedlegg.compactMap { v in
@@ -117,7 +119,7 @@ struct VedleggVelger: View {
             Button {
                 visSkanner = true
             } label: {
-                Label("Skann kvittering (én eller flere sider)", systemImage: "doc.viewfinder")
+                Label(skannTekst, systemImage: "doc.viewfinder")
             }
             .fullScreenCover(isPresented: $visSkanner) {
                 DokumentSkanner { sider in
@@ -208,14 +210,20 @@ struct VedleggVelger: View {
         let start = (vedlegg.map(\.nr).max() ?? -1) + 1
         let nye = filer.enumerated().map { Vedlegg(data: $1.0, nr: start + $0, filtype: $1.1) }
         for v in nye {
-            bilag.modelContext?.insert(v)
+            eier.modelContext?.insert(v)
         }
-        bilag.vedlegg = (bilag.vedlegg ?? []) + nye
+        eier.vedlegg = (eier.vedlegg ?? []) + nye
     }
 
     private func fjern(_ v: Vedlegg) {
-        bilag.vedlegg?.removeAll { $0.uuid == v.uuid }
-        bilag.modelContext?.delete(v)
+        eier.vedlegg?.removeAll { $0.uuid == v.uuid }
+        eier.modelContext?.delete(v)
+    }
+}
+
+extension VedleggVelger where Eier == Bilag {
+    init(bilag: Bilag) {
+        self.init(eier: bilag)
     }
 }
 

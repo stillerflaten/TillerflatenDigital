@@ -38,11 +38,24 @@ enum Lagring {
         }
     }
 
-    /// Flytter bilder fra første versjon (ett bilde per bilag) over til vedlegg.
+    /// Flytter bilder fra første versjon (ett bilde per bilag eller inntekt) over til vedlegg.
     @MainActor
     static func flyttGamleBilder(_ context: ModelContext) {
-        guard let alle = try? context.fetch(FetchDescriptor<Bilag>()) else { return }
         var endret = false
+        for inntekt in (try? context.fetch(FetchDescriptor<Inntekt>())) ?? [] {
+            guard let data = inntekt.bilde else { continue }
+            let vedlegg = Vedlegg(data: data, filtype: inntekt.bildeFiltype)
+            vedlegg.opprettet = inntekt.dato
+            context.insert(vedlegg)
+            inntekt.vedlegg = (inntekt.vedlegg ?? []) + [vedlegg]
+            inntekt.bilde = nil
+            inntekt.bildeFiltype = "jpg"
+            endret = true
+        }
+        guard let alle = try? context.fetch(FetchDescriptor<Bilag>()) else {
+            if endret { try? context.save() }
+            return
+        }
         for bilag in alle {
             guard let data = bilag.bilde else { continue }
             let vedlegg = Vedlegg(data: data)
