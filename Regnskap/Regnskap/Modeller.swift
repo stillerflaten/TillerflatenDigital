@@ -130,7 +130,8 @@ final class Vedlegg {
     /// Rekkefølge når flere bilder legges til samtidig (f.eks. sider fra skanneren).
     var nr: Int = 0
     @Attribute(.externalStorage) var data: Data? = nil
-    /// «jpg» for bilder og skann, «pdf» for kvitteringer som kom som PDF.
+    /// «jpg» for bilder og skann, «pdf» for kvitteringer som kom som PDF, ellers filendelsen,
+    /// f.eks. «csv», «txt» eller «xlsx» for rapporter og regneark.
     var filtype: String = "jpg"
     var bilag: Bilag?
     var inntekt: Inntekt?
@@ -142,6 +143,8 @@ final class Vedlegg {
     }
 
     var erPdf: Bool { filtype.lowercased() == "pdf" }
+    /// Bilder og skann. Alt annet (PDF, regneark, tekstfiler) åpnes i forhåndsvisningen.
+    var erBilde: Bool { ["jpg", "jpeg", "png", "heic"].contains(filtype.lowercased()) }
 }
 
 /// En utbetaling eller annen inntekt.

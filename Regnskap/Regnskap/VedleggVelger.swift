@@ -18,11 +18,31 @@ extension Vedlegg {
         let bilde: UIImage?
         if erPdf {
             bilde = PDFDocument(data: data)?.page(at: 0)?.thumbnail(of: storrelse, for: .mediaBox)
-        } else {
+        } else if erBilde {
             bilde = UIImage(data: data)
+        } else {
+            bilde = nil
         }
         if let bilde { Self.miniatyrer.setObject(bilde, forKey: nokkel) }
         return bilde
+    }
+
+    /// Filene som kan velges med «Velg PDF eller fil»: PDF, bilder, CSV/tekstfiler (som
+    /// finansrapportene fra App Store Connect og Google Play), regneark og komprimerte filer.
+    static let tillatteFiltyper: [UTType] = {
+        var typer: [UTType] = [.pdf, .image, .commaSeparatedText, .tabSeparatedText, .plainText, .text,
+                               .spreadsheet, .gzip, .zip]
+        if let xlsx = UTType("org.openxmlformats.spreadsheetml.sheet") { typer.append(xlsx) }
+        return typer
+    }()
+
+    /// Symbol for filer uten miniatyr.
+    var ikon: String {
+        switch filtype.lowercased() {
+        case "csv", "tsv", "xlsx", "xls", "numbers": "tablecells"
+        case "gz", "zip": "doc.zipper"
+        default: "doc.text"
+        }
     }
 
     /// Lagrer vedlegget midlertidig, så det kan åpnes og deles.
@@ -40,7 +60,8 @@ extension Vedlegg {
     }
 }
 
-/// Flere vedlegg på et bilag eller en inntekt: skann flere sider, velg bilder eller PDF-er, se og slett dem.
+/// Flere vedlegg på et bilag eller en inntekt: skann flere sider, velg bilder, PDF-er eller andre filer
+/// (CSV, regneark), se og slett dem.
 struct VedleggVelger<Eier: HarVedlegg>: View {
     let eier: Eier
     /// Teksten på skanneknappen.
@@ -58,7 +79,7 @@ struct VedleggVelger<Eier: HarVedlegg>: View {
     /// Bildene som kan vises i fullskjerm, i samme rekkefølge som i StortBildeView.
     private var bilder: [(uuid: UUID, bilde: UIImage)] {
         vedlegg.compactMap { v in
-            guard !v.erPdf, let bilde = v.data.flatMap(UIImage.init(data:)) else { return nil }
+            guard v.erBilde, let bilde = v.data.flatMap(UIImage.init(data:)) else { return nil }
             return (v.uuid, bilde)
         }
     }
@@ -95,6 +116,31 @@ struct VedleggVelger<Eier: HarVedlegg>: View {
                             .buttonStyle(.plain)
                             .contextMenu {
                                 Button(v.erPdf ? "Slett PDF" : "Slett bilde", systemImage: "trash", role: .destructive) {
+                                    fjern(v)
+                                }
+                            }
+                        } else if !v.erBilde {
+                            // Regneark og tekstfiler (f.eks. finansrapporten fra Apple) har ingen miniatyr.
+                            Button {
+                                apne(v)
+                            } label: {
+                                VStack(spacing: 8) {
+                                    Image(systemName: v.ikon)
+                                        .font(.system(size: 36))
+                                        .foregroundStyle(Color.accentColor)
+                                    Text(v.filtype.uppercased())
+                                        .font(.caption.bold())
+                                        .foregroundStyle(.secondary)
+                                }
+                                .frame(width: 110, height: 150)
+                                .background(Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
+                                .overlay {
+                                    RoundedRectangle(cornerRadius: 8).stroke(Color.secondary.opacity(0.3))
+                                }
+                            }
+                            .buttonStyle(.plain)
+                            .contextMenu {
+                                Button("Slett fil", systemImage: "trash", role: .destructive) {
                                     fjern(v)
                                 }
                             }
@@ -162,7 +208,7 @@ struct VedleggVelger<Eier: HarVedlegg>: View {
             Label("Velg PDF eller fil", systemImage: "doc.richtext")
         }
         .quickLookPreview($forhandsvis)
-        .fileImporter(isPresented: $visFilvelger, allowedContentTypes: [.pdf, .image], allowsMultipleSelection: true) { svar in
+        .fileImporter(isPresented: $visFilvelger, allowedContentTypes: Vedlegg.tillatteFiltyper, allowsMultipleSelection: true) { svar in
             guard case .success(let urler) = svar else { return }
             var nye: [(Data, String)] = []
             var feilet: [String] = []
@@ -177,6 +223,10 @@ struct VedleggVelger<Eier: HarVedlegg>: View {
                     nye.append((raa, "pdf"))
                 } else if let bilde = UIImage(data: raa), let jpg = Bildeverktoy.komprimer(bilde) {
                     nye.append((jpg, "jpg"))
+                } else if !raa.isEmpty {
+                    // Regneark, CSV, tekstfiler osv. lagres som de er, med filendelsen sin.
+                    let endelse = url.pathExtension.lowercased()
+                    nye.append((raa, endelse.isEmpty ? "txt" : endelse))
                 } else {
                     feilet.append(url.lastPathComponent)
                 }
@@ -194,7 +244,7 @@ struct VedleggVelger<Eier: HarVedlegg>: View {
     }
 
     private func apne(_ v: Vedlegg) {
-        if v.erPdf {
+        if !v.erBilde {
             if let url = v.midlertidigFil() {
                 forhandsvis = url
             } else {
@@ -205,7 +255,7 @@ struct VedleggVelger<Eier: HarVedlegg>: View {
         }
     }
 
-    /// Hvert element er filens innhold og filtype («jpg» eller «pdf»).
+    /// Hvert element er filens innhold og filtype («jpg», «pdf», «csv» osv.).
     private func leggTil(_ filer: [(Data, String)]) {
         let start = (vedlegg.map(\.nr).max() ?? -1) + 1
         let nye = filer.enumerated().map { Vedlegg(data: $1.0, nr: start + $0, filtype: $1.1) }
